@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer
+      - run: composer install --no-dev --optimize-autoloader --no-interaction
+      - name: Build ZIP
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          STAGING="bakery-forms"
+          mkdir -p "dist/${STAGING}"
+          rsync -a --exclude='.git' --exclude='tests' --exclude='.github' --exclude='dist' \
+            --exclude='phpcs.xml.dist' ./ "dist/${STAGING}/"
+          cd dist && zip -r "../bakery-forms-${VERSION}.zip" "${STAGING}"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: bakery-forms-*.zip
+          generate_release_notes: true

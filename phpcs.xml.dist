@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<ruleset name="Bakery Forms">
+    <file>src</file>
+    <file>includes</file>
+    <file>bakery-forms.php</file>
+    <rule ref="WordPress-Core"/>
+    <config name="testVersion" value="8.1-"/>
+</ruleset>
