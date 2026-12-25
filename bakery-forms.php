@@ -3,7 +3,7 @@
  * Plugin Name: Bakery Forms
  * Plugin URI: https://onlinemarketingbakery.nl/
  * Description: Drag-and-drop form builder with REST API and lead processing — by Online Marketing Bakery.
- * Version: 2.0.0
+ * Version: 2.1.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Author: Online Marketing Bakery
@@ -21,7 +21,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BAKERY_FORMS_VERSION', '2.0.0');
+define('BAKERY_FORMS_VERSION', '2.1.0');
 define('BAKERY_FORMS_FILE', __FILE__);
 define('BAKERY_FORMS_PATH', plugin_dir_path(__FILE__));
 define('BAKERY_FORMS_URL', plugin_dir_url(__FILE__));

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Admin form builder: drag-and-drop UI and form editor.
  *

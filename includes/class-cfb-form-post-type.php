@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Form post type and form config storage.
  *

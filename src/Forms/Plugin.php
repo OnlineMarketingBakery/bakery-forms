@@ -47,6 +47,8 @@ class Plugin
             'class-cfb-admin-builder.php',
             'class-cfb-calculations.php',
             'class-cfb-frontend.php',
+            'class-cfb-quiz.php',
+            'class-cfb-quiz-admin.php',
             'class-cfb-entries.php',
             'class-cfb-rest.php',
         ];
@@ -84,6 +86,8 @@ class Plugin
         \CFB_Frontend::instance();
         \CFB_Entries::instance();
         \CFB_REST::instance();
+        \CFB_Quiz::instance();
+        \CFB_Quiz_Admin::instance();
     }
 
     public function loadTextdomain(): void

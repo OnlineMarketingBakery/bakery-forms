@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * REST API for form builder (save/load form fields).
  *

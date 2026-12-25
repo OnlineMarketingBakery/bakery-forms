@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Available field types for the form builder.
  *

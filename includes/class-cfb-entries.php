@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Form entries storage (custom table or post type).
  *

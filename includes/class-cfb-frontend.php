@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Frontend form display, submission, and calculation (Gravity/Fluent style).
  *
@@ -42,6 +42,9 @@ class CFB_Frontend {
 		// Optional post_id: use for ACF repeater choice source when form is embedded elsewhere.
 		$context_post_id = (int) $atts['post_id'];
 		self::enqueue_frontend_assets();
+		if ( CFB_Quiz::is_enabled( $form_id ) ) {
+			return CFB_Quiz::instance()->render( $form_id );
+		}
 		return $this->render_form( $form_id, $context_post_id );
 	}
 

@@ -1,0 +1,39 @@
+/* Bakery Forms quiz. Theme it with the --cfbq-* variables. */
+.cfbq {
+	--cfbq-accent: #222;
+	--cfbq-accent-text: #fff;
+	--cfbq-surface: #fff;
+	--cfbq-line: rgba(0, 0, 0, .16);
+	--cfbq-radius: 14px;
+	max-width: 720px;
+	margin: 0 auto;
+	scroll-margin-top: 100px;
+}
+.cfbq .cfbq-screen { display: none; border: 0; margin: 0; padding: 0; min-width: 0; }
+.cfbq .cfbq-screen.is-active { display: block; }
+.cfbq legend { font-size: 1.4em; line-height: 1.3; font-weight: 600; margin-bottom: .6em; padding: 0; }
+.cfbq legend:focus, .cfbq .cfbq-title:focus, .cfbq .cfbq-result:focus { outline: none; }
+.cfbq .cfbq-kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .8em; margin: 0 0 .4em; }
+.cfbq .cfbq-hint { margin-top: 0; opacity: .75; }
+.cfbq .cfbq-bar { height: 6px; border-radius: 99px; background: var(--cfbq-line); overflow: hidden; }
+.cfbq .cfbq-bar span { display: block; height: 100%; width: 0; background: var(--cfbq-accent); transition: width .3s; }
+.cfbq .cfbq-count { font-size: .85em; opacity: .75; margin: .5em 0 1.2em; min-height: 1.2em; }
+.cfbq .cfbq-answers { display: grid; gap: 10px; margin-bottom: 1em; }
+.cfbq .cfbq-answer { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border: 1px solid var(--cfbq-line); border-radius: var(--cfbq-radius); background: var(--cfbq-surface); cursor: pointer; }
+.cfbq .cfbq-answer:hover, .cfbq .cfbq-answer:focus-within { border-color: var(--cfbq-accent); }
+.cfbq .cfbq-answer:has(input:checked) { border-color: var(--cfbq-accent); box-shadow: inset 0 0 0 1px var(--cfbq-accent); }
+.cfbq .cfbq-answer input { accent-color: var(--cfbq-accent); width: 18px; height: 18px; flex: 0 0 auto; margin: 0; }
+.cfbq .cfbq-btn { display: inline-block; border: 0; border-radius: 99px; padding: 14px 28px; background: var(--cfbq-accent); color: var(--cfbq-accent-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.cfbq .cfbq-btn:disabled { opacity: .6; cursor: wait; }
+.cfbq .cfbq-back { background: none; border: 0; padding: 12px 0; font: inherit; font-size: .9em; text-decoration: underline; cursor: pointer; color: inherit; }
+.cfbq .cfbq-error { color: #b32d2e; }
+.cfbq .cfbq-hp { position: absolute; left: -9999px; }
+.cfbq .cfbq-score strong { font-size: 2.6em; }
+.cfbq .cfbq-profiles, .cfbq .cfbq-breakdown { list-style: none; padding: 0; margin: 1.5em 0; }
+.cfbq .cfbq-profiles li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-bottom: 10px; }
+.cfbq .cfbq-profiles i { grid-column: 1 / -1; display: block; height: 8px; border-radius: 99px; background: var(--cfbq-accent); min-width: 2px; }
+.cfbq .cfbq-breakdown li { padding: 16px 18px; border: 1px solid var(--cfbq-line); border-radius: var(--cfbq-radius); background: var(--cfbq-surface); margin-bottom: 10px; }
+.cfbq .cfbq-breakdown p { margin: 0 0 .3em; }
+.cfbq .cfbq-q { font-weight: 600; }
+.cfbq .cfbq-a { opacity: .7; font-size: .9em; }
+@media (prefers-reduced-motion: reduce) { .cfbq .cfbq-bar span { transition: none; } }
