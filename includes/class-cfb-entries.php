@@ -195,7 +195,16 @@ class CFB_Entries {
 			$cell  = self::format_entry_value_for_display( $value, $type );
 			$out .= '<tr><th style="width:30%;vertical-align:top;">' . esc_html( $label ) . '</th><td>' . $cell . '</td></tr>';
 		}
-		$out .= '</tbody></table>';
+		$out .= self::source_rows_html( $entry_id ) . '</tbody></table>';
+		return $out;
+	}
+
+	/** Table rows with the lead source of an entry; empty for older entries. */
+	private static function source_rows_html( $entry_id ) {
+		$out = '';
+		foreach ( CFB_Source::rows( CFB_Source::get( $entry_id ) ) as $label => $value ) {
+			$out .= '<tr><th style="width:30%;vertical-align:top;">' . esc_html( $label ) . '</th><td>' . esc_html( $value ) . '</td></tr>';
+		}
 		return $out;
 	}
 
@@ -205,9 +214,10 @@ class CFB_Entries {
 	 *
 	 * @param int   $form_id    Form post ID.
 	 * @param array $entry_data Key-value map of field ids to submitted values.
+	 * @param array $extra_rows Extra label => value rows below the fields (such as the lead source).
 	 * @return string HTML fragment (table of label/value rows).
 	 */
-	public static function get_entry_data_html_from_array( $form_id, $entry_data ) {
+	public static function get_entry_data_html_from_array( $form_id, $entry_data, $extra_rows = array() ) {
 		if ( ! $form_id || ! is_array( $entry_data ) ) {
 			return '';
 		}
@@ -231,15 +241,22 @@ class CFB_Entries {
 		$font = "'Quicksand', 'Helvetica Neue', Helvetica, Arial, sans-serif";
 		$out = '<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%" style="border-collapse:collapse;width:100%;max-width:560px;border:1px solid #d9e8fc;"><tbody>';
 		$row_ix = 0;
-		$total = count( $entry_data );
+		$rows = array();
 		foreach ( $entry_data as $key => $value ) {
+			$label = isset( $labels[ $key ] ) ? $labels[ $key ] : self::get_field_display_label( array( 'id' => $key ), $key );
+			$rows[] = array( $label, $value, isset( $field_types[ $key ] ) ? $field_types[ $key ] : '' );
+		}
+		foreach ( $extra_rows as $label => $value ) {
+			$rows[] = array( $label, $value, '' );
+		}
+		$total = count( $rows );
+		foreach ( $rows as $row ) {
+			list( $label, $value, $type ) = $row;
 			$row_ix++;
 			$is_even = ( $row_ix % 2 ) === 0;
 			$label_bg = $is_even ? '#ecf4ff' : '#ffffff';
 			$value_bg = $is_even ? '#ffffff' : '#f8fbff';
 			$border = $row_ix < $total ? 'border-bottom:1px solid #d9e8fc;' : '';
-			$label = isset( $labels[ $key ] ) ? $labels[ $key ] : self::get_field_display_label( array( 'id' => $key ), $key );
-			$type = isset( $field_types[ $key ] ) ? $field_types[ $key ] : '';
 			$cell = self::format_entry_value_for_email( $value, $type );
 			$out .= '<tr><th bgcolor="' . $label_bg . '" style="width:36%;vertical-align:top;text-align:left;padding:14px 16px;' . $border . 'background-color:' . $label_bg . ';font-family:' . $font . ';font-size:14px;font-weight:600;color:#162951;">' . esc_html( $label ) . '</th>'
 				. '<td bgcolor="' . $value_bg . '" style="padding:14px 16px;' . $border . 'background-color:' . $value_bg . ';font-family:' . $font . ';font-size:15px;color:#435780;">' . $cell . '</td></tr>';
@@ -643,12 +660,13 @@ class CFB_Entries {
 <?php foreach ( $col_order_table as $id ) : ?>
 <th scope="col"><?php echo esc_html( $labels[ $id ] ); ?></th>
 <?php endforeach; ?>
+<th scope="col"><?php echo esc_html( CFB_Source::heading() ); ?></th>
 <th scope="col" class="column-actions"><?php esc_html_e( 'Actions', 'bakery-forms' ); ?></th>
 </tr>
 </thead>
 <tbody>
 <?php if ( empty( $entries ) ) : ?>
-<tr><td colspan="<?php echo count( $col_order_table ) + 3; ?>"><?php esc_html_e( 'No entries yet.', 'bakery-forms' ); ?></td></tr>
+<tr><td colspan="<?php echo count( $col_order_table ) + 4; ?>"><?php esc_html_e( 'No entries yet.', 'bakery-forms' ); ?></td></tr>
 <?php else : ?>
 <?php foreach ( $entries as $entry ) : ?>
 <?php
@@ -683,6 +701,8 @@ class CFB_Entries {
 		echo '<td>' . self::format_entry_value_for_display( $raw, $type ) . '</td>';
 		?>
 <?php endforeach; ?>
+<?php $source_label = CFB_Source::label( CFB_Source::get( $entry->ID ) ); ?>
+<td><?php echo $source_label !== '' ? esc_html( $source_label ) : '&#8212;'; ?></td>
 <td class="column-actions">
 <a href="#" class="cfb-view-entry" data-entry-id="<?php echo (int) $entry->ID; ?>"><?php esc_html_e( 'View', 'bakery-forms' ); ?></a>
 <span class="cfb-actions-sep">|</span>
@@ -831,6 +851,10 @@ class CFB_Entries {
 		foreach ( $col_order as $id ) {
 			$header[] = $labels[ $id ];
 		}
+		$header[] = CFB_Source::heading();
+		$header[] = 'utm_campaign';
+		$header[] = 'utm_medium';
+		$header[] = 'entry_page';
 		fputcsv( $out, $header );
 
 		foreach ( $entries as $entry ) {
@@ -840,6 +864,13 @@ class CFB_Entries {
 			foreach ( $col_order as $id ) {
 				$val = isset( $data[ $id ] ) ? $data[ $id ] : '';
 				$row[] = is_array( $val ) ? implode( ', ', $val ) : (string) $val;
+			}
+			$source = CFB_Source::get( $entry->ID );
+			$row[]  = CFB_Source::label( $source );
+			foreach ( array( 'campaign', 'medium', 'entry' ) as $key ) {
+				$value = isset( $source[ $key ] ) ? $source[ $key ] : '';
+				// Comes from the address bar: keep a spreadsheet from running it as a formula.
+				$row[] = preg_match( '/^[=+\-@]/', $value ) ? "'" . $value : $value;
 			}
 			fputcsv( $out, $row );
 		}
@@ -991,6 +1022,6 @@ class CFB_Entries {
 			$cell  = self::format_entry_value_for_display( $value, $type );
 			echo '<tr><th style="width:30%;vertical-align:top;">' . esc_html( $label ) . '</th><td>' . $cell . '</td></tr>';
 		}
-		echo '</tbody></table>';
+		echo self::source_rows_html( $entry_id ) . '</tbody></table>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 }

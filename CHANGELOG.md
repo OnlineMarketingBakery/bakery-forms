@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0] - unreleased
+
+### Added
+- Lead source with every entry: Google Ads, campaign, organic, social, other site, direct or unknown. Shown in the entries list, entry details, admin mail and CSV export
+- The source is only remembered after marketing consent (Cookiebot or the WP Consent API), in the session cookie `bakery_forms_source`. Withdrawing consent removes it. Click ids, full referrer addresses and browser details are not stored
+- Filters `bakery_forms_source_enabled` and `bakery_forms_source_label`
+
 ## [2.1.1] - 2026-12-31
 
 ### Fixed

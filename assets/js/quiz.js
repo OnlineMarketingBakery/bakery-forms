@@ -104,6 +104,7 @@
 			var data = new FormData(form);
 			data.append('action', 'cfb_quiz_submit');
 			data.append('nonce', cfg.nonce);
+			if (window.bakeryFormsSource) window.bakeryFormsSource.addTo(data);
 			data.append('form_id', root.getAttribute('data-form-id'));
 			var button = gate.querySelector('.cfbq-submit');
 			button.disabled = true;

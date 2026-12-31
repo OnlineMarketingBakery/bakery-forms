@@ -905,6 +905,7 @@ if (type === 'submit' || type === 'button') return;
 		formData.append('action', 'cfb_submit_form');
 		formData.append('form_id', formId);
 		formData.append('nonce', config.nonce || '');
+		if (window.bakeryFormsSource) window.bakeryFormsSource.addTo(formData);
 
 		$.ajax({
 			url: config.ajaxUrl || '',

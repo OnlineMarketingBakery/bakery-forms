@@ -49,6 +49,7 @@ class Plugin
             'class-cfb-frontend.php',
             'class-cfb-quiz.php',
             'class-cfb-quiz-admin.php',
+            'class-cfb-source.php',
             'class-cfb-entries.php',
             'class-cfb-email-template.php',
             'class-cfb-rest.php',
@@ -85,6 +86,7 @@ class Plugin
         \CFB_Admin_Builder::instance();
         \CFB_Calculations::instance();
         \CFB_Frontend::instance();
+        \CFB_Source::instance();
         \CFB_Entries::instance();
         \CFB_REST::instance();
         \CFB_Quiz::instance();

@@ -970,6 +970,7 @@ class CFB_Frontend {
 			$post_id = (int) $context_post_id;
 			$entry_data = apply_filters( 'cfb_entry_data_before_save', $entry_data, $form_id, $post_id );
 
+			$source   = CFB_Source::from_request();
 			$settings = CFB_Form_Post_Type::get_form_settings( $form_id );
 			// Save entry when "Save entries" is enabled (default true when not set).
 			$save_entries = ! isset( $settings['save_entries'] ) || ! empty( $settings['save_entries'] );
@@ -978,6 +979,7 @@ class CFB_Frontend {
 				if ( is_wp_error( $entry_id ) ) {
 					return new \WP_Error( 'cfb_save', __( 'Could not save entry. Please try again.', 'bakery-forms' ) );
 				}
+				CFB_Source::save( $entry_id, $source );
 			}
 
 			do_action( 'cfb_after_submit', $form_id, $entry_data, $post_id );
@@ -1001,7 +1003,7 @@ class CFB_Frontend {
 					$form_title = $form_post && $form_post->post_title ? $form_post->post_title : __( 'Form', 'bakery-forms' );
 					$admin_lang = 'nl';
 					$subject = sprintf( '[%s] Nieuwe inzending: %s', get_bloginfo( 'name' ), $form_title );
-					$body_html = CFB_Entries::get_entry_data_html_from_array( $form_id, $entry_data );
+					$body_html = CFB_Entries::get_entry_data_html_from_array( $form_id, $entry_data, CFB_Source::rows( $source, 'nl' ) );
 					$admin_url = add_query_arg(
 						array(
 							'page' => 'cfb-entries',
