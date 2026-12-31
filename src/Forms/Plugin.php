@@ -50,6 +50,7 @@ class Plugin
             'class-cfb-quiz.php',
             'class-cfb-quiz-admin.php',
             'class-cfb-entries.php',
+            'class-cfb-email-template.php',
             'class-cfb-rest.php',
         ];
 

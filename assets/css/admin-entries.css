@@ -93,3 +93,37 @@
 .cfb-modal-inner table.widefat th {
 	vertical-align: top;
 }
+
+.cfb-unread-badge {
+display: inline-block;
+min-width: 18px;
+padding: 1px 6px;
+background: #d63638;
+color: #fff;
+border-radius: 10px;
+font-size: 11px;
+font-weight: 600;
+text-align: center;
+}
+
+.cfb-unread-dot {
+display: inline-block;
+width: 8px;
+height: 8px;
+border-radius: 50%;
+background: #2271b1;
+margin-right: 6px;
+vertical-align: middle;
+}
+
+tr.cfb-row-unread td.column-date {
+font-weight: 700;
+}
+
+.search-form .search-box {
+margin: 12px 0;
+}
+
+.search-form .search-box .button {
+margin-left: 6px;
+}

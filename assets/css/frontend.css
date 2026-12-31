@@ -1,5 +1,7 @@
 /* Custom Form Builder - Frontend */
 .cfb-form-wrapper { margin: 1em 0; }
+/* Reset UA default <fieldset> border/padding - .cfb-step is a fieldset used purely for step grouping. */
+.cfb-form .cfb-step { border: none; margin: 0; padding: 0; min-width: 0; }
 .cfb-form .cfb-form-fields li.cfb-dependent-hidden { display: none !important; }
 /* Ensure visible dependent rows and their inputs can receive clicks */
 .cfb-form .cfb-form-fields li.cfb-field-dependent:not(.cfb-dependent-hidden) { pointer-events: auto !important; }

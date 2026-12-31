@@ -25,10 +25,13 @@ class CFB_Entries {
 		add_action( 'init', array( $this, 'register_post_type' ) );
 		add_action( 'admin_menu', array( $this, 'add_entries_menu' ) );
 		add_action( 'admin_init', array( $this, 'handle_delete_entry' ) );
+		add_action( 'admin_init', array( $this, 'handle_bulk_delete_entries' ) );
+		add_action( 'admin_init', array( $this, 'handle_toggle_read' ) );
 		add_action( 'add_meta_boxes', array( $this, 'add_entry_data_meta_box' ) );
 		add_action( 'admin_head', array( $this, 'hide_add_new_on_entries_list' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_entries_page_assets' ) );
 		add_action( 'wp_ajax_cfb_get_entry_modal', array( $this, 'ajax_get_entry_modal' ) );
+		add_action( 'admin_post_cfb_export_entries', array( $this, 'handle_export_entries' ) );
 	}
 
 	public function register_post_type() {
@@ -127,6 +130,7 @@ class CFB_Entries {
 		if ( $html === '' ) {
 			wp_send_json_error( array( 'message' => __( 'Entry not found or no data.', 'bakery-forms' ) ) );
 		}
+		update_post_meta( $entry_id, '_cfb_read', '1' );
 		wp_send_json_success( array( 'html' => $html ) );
 	}
 
@@ -224,15 +228,62 @@ class CFB_Entries {
 		if ( empty( $entry_data ) ) {
 			return '<p>' . esc_html__( 'No submitted data.', 'bakery-forms' ) . '</p>';
 		}
-		$out = '<table border="0" cellpadding="8" cellspacing="0" style="border-collapse:collapse; width:100%; max-width:600px;"><tbody>';
+		$font = "'Quicksand', 'Helvetica Neue', Helvetica, Arial, sans-serif";
+		$out = '<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%" style="border-collapse:collapse;width:100%;max-width:560px;border:1px solid #d9e8fc;"><tbody>';
+		$row_ix = 0;
+		$total = count( $entry_data );
 		foreach ( $entry_data as $key => $value ) {
+			$row_ix++;
+			$is_even = ( $row_ix % 2 ) === 0;
+			$label_bg = $is_even ? '#ecf4ff' : '#ffffff';
+			$value_bg = $is_even ? '#ffffff' : '#f8fbff';
+			$border = $row_ix < $total ? 'border-bottom:1px solid #d9e8fc;' : '';
 			$label = isset( $labels[ $key ] ) ? $labels[ $key ] : self::get_field_display_label( array( 'id' => $key ), $key );
-			$type  = isset( $field_types[ $key ] ) ? $field_types[ $key ] : '';
-			$cell  = self::format_entry_value_for_display( $value, $type );
-			$out .= '<tr><th style="width:30%;vertical-align:top;text-align:left;border-bottom:1px solid #ddd;">' . esc_html( $label ) . '</th><td style="border-bottom:1px solid #ddd;">' . $cell . '</td></tr>';
+			$type = isset( $field_types[ $key ] ) ? $field_types[ $key ] : '';
+			$cell = self::format_entry_value_for_email( $value, $type );
+			$out .= '<tr><th bgcolor="' . $label_bg . '" style="width:36%;vertical-align:top;text-align:left;padding:14px 16px;' . $border . 'background-color:' . $label_bg . ';font-family:' . $font . ';font-size:14px;font-weight:600;color:#162951;">' . esc_html( $label ) . '</th>'
+				. '<td bgcolor="' . $value_bg . '" style="padding:14px 16px;' . $border . 'background-color:' . $value_bg . ';font-family:' . $font . ';font-size:15px;color:#435780;">' . $cell . '</td></tr>';
 		}
 		$out .= '</tbody></table>';
 		return $out;
+	}
+
+	/**
+	 * Format a single entry value for admin notification emails.
+	 *
+	 * @param mixed $value Raw value (string or array of URLs for multiple files).
+	 * @param string $field_type Field type (e.g. 'file', 'email').
+	 * @return string Safe HTML.
+	 */
+	public static function format_entry_value_for_email( $value, $field_type = '' ) {
+		$is_array = is_array( $value );
+		$vals = $is_array ? $value : array( $value );
+		$vals = array_filter( $vals, function ( $v ) { return $v !== '' && $v !== null; } );
+
+		if ( empty( $vals ) ) {
+			return '<span style="color:#999;">' . esc_html__( '(empty)', 'bakery-forms' ) . '</span>';
+		}
+
+		if ( $field_type === 'file' ) {
+			$links = array();
+			foreach ( $vals as $val ) {
+				$val = (string) $val;
+				if ( strpos( $val, 'http' ) === 0 || strpos( $val, '/' ) === 0 ) {
+					$url = esc_url( $val );
+					$text = strlen( $val ) > 60 ? __( 'View file', 'bakery-forms' ) : $val;
+					$links[] = '<a href="' . $url . '" target="_blank" rel="noopener" style="color:#2f86f5;text-decoration:none;">' . esc_html( $text ) . '</a>';
+				} else {
+					$links[] = esc_html( $val );
+				}
+			}
+			return implode( '<br>', $links );
+		}
+
+		$val = $is_array ? implode( ', ', $vals ) : (string) $value;
+		if ( $field_type === 'email' && is_email( $val ) ) {
+			return '<a href="mailto:' . esc_attr( $val ) . '" style="color:#2f86f5;text-decoration:none;">' . esc_html( $val ) . '</a>';
+		}
+		return esc_html( $val );
 	}
 
 	/**
@@ -278,16 +329,17 @@ class CFB_Entries {
 			return;
 		}
 		$base = BAKERY_FORMS_URL;
-		$ver  = defined( 'BAKERY_FORMS_VERSION' ) ? BAKERY_FORMS_VERSION : '1.0';
+		$ver = defined( 'BAKERY_FORMS_VERSION' ) ? BAKERY_FORMS_VERSION : '1.0';
 		wp_enqueue_style( 'cfb-admin-entries', $base . 'assets/css/admin-entries.css', array(), $ver );
 		wp_enqueue_script( 'cfb-admin-entries', $base . 'assets/js/admin-entries.js', array( 'jquery' ), $ver, true );
 		wp_localize_script( 'cfb-admin-entries', 'cfbEntries', array(
 			'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 			'nonce'   => wp_create_nonce( 'cfb_entry_modal' ),
 			'i18n'    => array(
-				'loading' => __( 'Loading…', 'bakery-forms' ),
-				'error'   => __( 'Could not load entry.', 'bakery-forms' ),
-				'close'   => __( 'Close', 'bakery-forms' ),
+					'loading' => __( 'Loading…', 'bakery-forms' ),
+					'error' => __( 'Could not load entry.', 'bakery-forms' ),
+					'close' => __( 'Close', 'bakery-forms' ),
+					'markUnread' => __( 'Mark unread', 'bakery-forms' ),
 			),
 		) );
 	}
@@ -312,28 +364,109 @@ class CFB_Entries {
 	}
 
 	/**
-	 * Get entries for a form (newest first).
+	 * Get number of unread entries for a form.
 	 *
 	 * @param int $form_id Form post ID.
-	 * @param int $limit   Max entries (0 = all).
+	 * @return int
+	 */
+	public static function get_unread_count_for_form( $form_id ) {
+		$q = new \WP_Query( array(
+			'post_type'      => self::POST_TYPE,
+			'post_status'    => 'any',
+				'posts_per_page' => 1,
+				'fields' => 'ids',
+			'meta_query'     => array(
+					'relation' => 'AND',
+				array( 'key' => '_cfb_form_id', 'value' => (int) $form_id ),
+					array(
+						'relation' => 'OR',
+						array( 'key' => '_cfb_read', 'compare' => 'NOT EXISTS' ),
+						array( 'key' => '_cfb_read', 'value' => '1', 'compare' => '!=' ),
+					),
+			),
+			) );
+		return (int) $q->found_posts;
+	}
+
+	/**
+	 * Whether an entry has been marked as read.
+	 *
+	 * @param int $entry_id Entry post ID.
+	 * @return bool
+	 */
+	public static function is_entry_read( $entry_id ) {
+		return get_post_meta( $entry_id, '_cfb_read', true ) === '1';
+	}
+
+	/**
+	 * Get entries for a form (paginated, searchable, sortable).
+	 *
+	 * @param int $form_id Form post ID.
+	 * @param array $args {
+	 * @type int $paged Page number (1-based). Default 1.
+	 * @type int $per_page Entries per page (0 = all). Default 0.
+	 * @type string $search Free-text search against submitted field values. Default ''.
+	 * @type string $order 'ASC' or 'DESC'. Default 'DESC'.
+	 * @type string $unread_only Only unread entries when '1'. Default ''.
+	 * }
+	 * @return \WP_Query
+	 */
+	public static function query_entries_for_form( $form_id, $args = array() ) {
+		$defaults = array(
+			'paged' => 1,
+			'per_page' => 0,
+			'search' => '',
+			'order' => 'DESC',
+			'unread_only' => '',
+		);
+		$args = array_merge( $defaults, $args );
+
+		$meta_query = array(
+			array( 'key' => '_cfb_form_id', 'value' => (int) $form_id ),
+		);
+		if ( $args['unread_only'] === '1' ) {
+			$meta_query[] = array(
+				'relation' => 'OR',
+				array( 'key' => '_cfb_read', 'compare' => 'NOT EXISTS' ),
+				array( 'key' => '_cfb_read', 'value' => '1', 'compare' => '!=' ),
+			);
+		}
+
+		$query_args = array(
+			'post_type' => self::POST_TYPE,
+			'post_status' => 'any',
+			'orderby' => 'date',
+			'order' => $args['order'] === 'ASC' ? 'ASC' : 'DESC',
+			'paged' => max( 1, (int) $args['paged'] ),
+			'meta_query' => $meta_query,
+		);
+		if ( (int) $args['per_page'] > 0 ) {
+			$query_args['posts_per_page'] = (int) $args['per_page'];
+		} else {
+			$query_args['posts_per_page'] = -1;
+		}
+		if ( trim( (string) $args['search'] ) !== '' ) {
+			// _cfb_data is stored serialized; a raw LIKE against the serialized text is good
+			// enough for a simple entries search without needing a dedicated search index.
+			$query_args['meta_query'][] = array(
+				'key' => '_cfb_data',
+				'value' => trim( (string) $args['search'] ),
+				'compare' => 'LIKE',
+			);
+		}
+
+		return new \WP_Query( $query_args );
+	}
+
+	/**
+	 * Get entries for a form (newest first). Kept for backward compatibility.
+	 *
+	 * @param int $form_id Form post ID.
+	 * @param int $limit Max entries (0 = all).
 	 * @return \WP_Post[]
 	 */
 	public static function get_entries_for_form( $form_id, $limit = 0 ) {
-		$args = array(
-			'post_type'      => self::POST_TYPE,
-			'post_status'    => 'any',
-			'orderby'        => 'date',
-			'order'          => 'DESC',
-			'meta_query'     => array(
-				array( 'key' => '_cfb_form_id', 'value' => (int) $form_id ),
-			),
-		);
-		if ( $limit > 0 ) {
-			$args['posts_per_page'] = $limit;
-		} else {
-			$args['posts_per_page'] = -1;
-		}
-		$q = new \WP_Query( $args );
+		$q = self::query_entries_for_form( $form_id, array( 'per_page' => $limit ) );
 		return $q->posts;
 	}
 
@@ -373,21 +506,24 @@ class CFB_Entries {
 					<tr>
 						<th scope="col" class="column-title"><?php esc_html_e( 'Form', 'bakery-forms' ); ?></th>
 						<th scope="col" class="column-entries"><?php esc_html_e( 'Entries', 'bakery-forms' ); ?></th>
+<th scope="col" class="column-entries"><?php esc_html_e( 'Unread', 'bakery-forms' ); ?></th>
 						<th scope="col" class="column-actions"><?php esc_html_e( 'Actions', 'bakery-forms' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
 					<?php if ( empty( $forms ) ) : ?>
-						<tr><td colspan="3"><?php esc_html_e( 'No forms found. Create a form first.', 'bakery-forms' ); ?></td></tr>
+<tr><td colspan="4"><?php esc_html_e( 'No forms found. Create a form first.', 'bakery-forms' ); ?></td></tr>
 					<?php else : ?>
 						<?php foreach ( $forms as $form ) : ?>
 							<?php
-							$count = self::get_entries_count_for_form( $form->ID );
-							$link  = add_query_arg( 'form_id', $form->ID, $page_url );
+		$count = self::get_entries_count_for_form( $form->ID );
+		$unread = self::get_unread_count_for_form( $form->ID );
+		$link = add_query_arg( 'form_id', $form->ID, $page_url );
 							?>
 							<tr>
-								<td class="column-title"><strong><?php echo esc_html( $form->post_title ); ?></strong></td>
+<td class="column-title"><strong><a href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( $form->post_title ); ?></a></strong></td>
 								<td class="column-entries"><?php echo (int) $count; ?></td>
+<td class="column-entries"><?php echo $unread > 0 ? '<span class="cfb-unread-badge">' . (int) $unread . '</span>' : '&#8212;'; ?></td>
 								<td class="column-actions"><a href="<?php echo esc_url( $link ); ?>" class="button button-small"><?php esc_html_e( 'View entries', 'bakery-forms' ); ?></a></td>
 							</tr>
 						<?php endforeach; ?>
@@ -399,7 +535,8 @@ class CFB_Entries {
 	}
 
 	/**
-	 * List entries for one form (table with field columns and link to view full entry).
+	 * List entries for one form: search, unread filter, sortable date, pagination,
+	 * CSV export, bulk delete, and an always-available "View" detail modal.
 	 */
 	private function render_form_entries_list( $form_id ) {
 		$form = get_post( $form_id );
@@ -408,83 +545,172 @@ class CFB_Entries {
 			return;
 		}
 
-		$entries   = self::get_entries_for_form( $form_id );
-		$fields    = CFB_Form_Post_Type::get_form_fields( $form_id );
-		$flat      = CFB_Form_Post_Type::get_flattened_fields( $fields );
-		$labels    = array();
+		$fields = CFB_Form_Post_Type::get_form_fields( $form_id );
+		$flat = CFB_Form_Post_Type::get_flattened_fields( $fields );
+		$labels = array();
 		$col_order = array();
 		$field_types = array();
 		foreach ( $flat as $f ) {
 			$id = isset( $f['id'] ) ? $f['id'] : '';
 			if ( $id !== '' ) {
-				$labels[ $id ]   = self::get_field_display_label( $f, $id );
-				$col_order[]     = $id;
+				$labels[ $id ] = self::get_field_display_label( $f, $id );
+				$col_order[] = $id;
 				$field_types[ $id ] = isset( $f['type'] ) ? $f['type'] : '';
 			}
 		}
-
 		$max_table_columns = 5;
 		$col_order_table   = array_slice( $col_order, 0, $max_table_columns );
-		$has_more_fields   = count( $col_order ) > $max_table_columns;
 
-		$page_url = admin_url( 'admin.php?page=cfb-entries' );
-		$back_url = remove_query_arg( 'form_id', $page_url );
-		$deleted  = isset( $_GET['deleted'] ) && (int) $_GET['deleted'] === 1;
+		$search = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
+		$order = ( isset( $_GET['order'] ) && strtoupper( $_GET['order'] ) === 'ASC' ) ? 'ASC' : 'DESC';
+		$unread_only = ( isset( $_GET['status'] ) && $_GET['status'] === 'unread' ) ? '1' : '';
+		$paged = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
+		$per_page = 20;
+
+		$query = self::query_entries_for_form( $form_id, array(
+				'paged' => $paged,
+				'per_page' => $per_page,
+				'search' => $search,
+				'order' => $order,
+				'unread_only' => $unread_only,
+			) );
+		$entries = $query->posts;
+
+		$base_url = admin_url( 'admin.php?page=cfb-entries&form_id=' . (int) $form_id );
+		$back_url = admin_url( 'admin.php?page=cfb-entries' );
+		$deleted = isset( $_GET['deleted'] ) ? (int) $_GET['deleted'] : 0;
+		$sort_url = add_query_arg( array(
+				's' => $search !== '' ? $search : false,
+				'status' => $unread_only === '1' ? 'unread' : false,
+				'order' => $order === 'ASC' ? 'DESC' : 'ASC',
+			), $base_url );
+		$sort_indicator = $order === 'ASC' ? '&uarr;' : '&darr;';
+
+		$export_url = wp_nonce_url(
+			add_query_arg( array( 'action' => 'cfb_export_entries', 'form_id' => $form_id ), admin_url( 'admin-post.php' ) ),
+			'cfb_export_entries_' . $form_id
+		);
 		?>
 		<div class="wrap">
-			<?php if ( $deleted ) : ?>
-				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Entry deleted.', 'bakery-forms' ); ?></p></div>
+<?php if ( $deleted > 0 ) : ?>
+<div class="notice notice-success is-dismissible"><p><?php echo esc_html( sprintf( _n( '%d entry deleted.', '%d entries deleted.', $deleted, 'bakery-forms' ), $deleted ) ); ?></p></div>
 			<?php endif; ?>
 			<p><a href="<?php echo esc_url( $back_url ); ?>">&larr; <?php esc_html_e( 'Back to forms', 'bakery-forms' ); ?></a></p>
 			<h1 class="wp-heading-inline"><?php echo esc_html( sprintf( __( 'Entries: %s', 'bakery-forms' ), $form->post_title ) ); ?></h1>
-			<table class="wp-list-table widefat fixed striped">
-				<thead>
-					<tr>
-						<th scope="col" class="column-date"><?php esc_html_e( 'Date', 'bakery-forms' ); ?></th>
-						<?php foreach ( $col_order_table as $id ) : ?>
-							<th scope="col"><?php echo esc_html( $labels[ $id ] ); ?></th>
-						<?php endforeach; ?>
-						<th scope="col" class="column-actions"><?php esc_html_e( 'Actions', 'bakery-forms' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php if ( empty( $entries ) ) : ?>
-						<tr><td colspan="<?php echo count( $col_order_table ) + 2; ?>"><?php esc_html_e( 'No entries yet.', 'bakery-forms' ); ?></td></tr>
-					<?php else : ?>
-						<?php foreach ( $entries as $entry ) : ?>
-							<?php
-							$data     = self::get_entry_data( $entry->ID );
-							$date     = get_post_meta( $entry->ID, '_cfb_date', true );
-							$delete_url = add_query_arg( array(
-								'page'     => 'cfb-entries',
-								'form_id'  => $form_id,
-								'action'   => 'delete_entry',
-								'entry_id' => $entry->ID,
-								'_wpnonce' => wp_create_nonce( 'cfb_delete_entry_' . $entry->ID ),
-							), admin_url( 'admin.php' ) );
-							?>
-							<tr>
-								<td class="column-date"><?php echo esc_html( $date ? $date : get_the_date( '', $entry ) ); ?></td>
-								<?php foreach ( $col_order_table as $id ) : ?>
-									<?php
-									$raw   = isset( $data[ $id ] ) ? $data[ $id ] : '';
-									$type  = isset( $field_types[ $id ] ) ? $field_types[ $id ] : '';
-									$cell  = self::format_entry_value_for_display( $raw, $type );
-									?>
-									<td><?php echo $cell; ?></td>
-								<?php endforeach; ?>
-								<td class="column-actions">
-									<?php if ( $has_more_fields ) : ?>
-										<a href="#" class="cfb-view-entry" data-entry-id="<?php echo (int) $entry->ID; ?>"><?php esc_html_e( 'View More', 'bakery-forms' ); ?></a>
+<a href="<?php echo esc_url( $export_url ); ?>" class="page-title-action"><?php esc_html_e( 'Export CSV', 'bakery-forms' ); ?></a>
+
+<ul class="subsubsub">
+<li><a href="<?php echo esc_url( remove_query_arg( array( 'status', 'paged' ), $base_url ) ); ?>" class="<?php echo $unread_only === '' ? 'current' : ''; ?>"><?php esc_html_e( 'All', 'bakery-forms' ); ?></a> |</li>
+<li><a href="<?php echo esc_url( add_query_arg( array( 'status' => 'unread', 'paged' => false ), $base_url ) ); ?>" class="<?php echo $unread_only === '1' ? 'current' : ''; ?>"><?php esc_html_e( 'Unread', 'bakery-forms' ); ?> <span class="count">(<?php echo (int) self::get_unread_count_for_form( $form_id ); ?>)</span></a></li>
+</ul>
+
+<form method="get" class="search-form">
+<input type="hidden" name="page" value="cfb-entries">
+<input type="hidden" name="form_id" value="<?php echo (int) $form_id; ?>">
+<?php if ( $unread_only === '1' ) : ?><input type="hidden" name="status" value="unread"><?php endif; ?>
+<p class="search-box">
+<label class="screen-reader-text" for="cfb-entry-search-input"><?php esc_html_e( 'Search entries', 'bakery-forms' ); ?></label>
+<input type="search" id="cfb-entry-search-input" name="s" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Search submitted values…', 'bakery-forms' ); ?>">
+<input type="submit" class="button" value="<?php esc_attr_e( 'Search entries', 'bakery-forms' ); ?>">
+<?php if ( $search !== '' ) : ?>
+<a href="<?php echo esc_url( remove_query_arg( array( 's', 'paged' ), $base_url ) ); ?>" class="button"><?php esc_html_e( 'Clear', 'bakery-forms' ); ?></a>
+<?php endif; ?>
+</p>
+</form>
+
+<form method="post" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+<input type="hidden" name="page" value="cfb-entries">
+<input type="hidden" name="form_id" value="<?php echo (int) $form_id; ?>">
+<input type="hidden" name="action" value="cfb_bulk_delete_entries">
+<?php wp_nonce_field( 'cfb_bulk_delete_entries_' . $form_id ); ?>
+<div class="tablenav top">
+<div class="alignleft actions bulkactions">
+<select name="bulk_action">
+<option value=""><?php esc_html_e( 'Bulk actions', 'bakery-forms' ); ?></option>
+<option value="delete"><?php esc_html_e( 'Delete', 'bakery-forms' ); ?></option>
+</select>
+<input type="submit" class="button action" value="<?php esc_attr_e( 'Apply', 'bakery-forms' ); ?>" onclick="return confirm('<?php echo esc_js( __( 'Delete the selected entries?', 'bakery-forms' ) ); ?>');">
+</div>
+<div class="tablenav-pages">
+<span class="displaying-num"><?php echo esc_html( sprintf( _n( '%d item', '%d items', $query->found_posts, 'bakery-forms' ), $query->found_posts ) ); ?></span>
+</div>
+</div>
+<table class="wp-list-table widefat fixed striped">
+<thead>
+<tr>
+<td class="manage-column check-column"><input type="checkbox" class="cfb-select-all"></td>
+<th scope="col" class="column-date"><a href="<?php echo esc_url( $sort_url ); ?>"><?php esc_html_e( 'Date', 'bakery-forms' ); ?> <?php echo $sort_indicator; ?></a></th>
+<?php foreach ( $col_order_table as $id ) : ?>
+<th scope="col"><?php echo esc_html( $labels[ $id ] ); ?></th>
+<?php endforeach; ?>
+<th scope="col" class="column-actions"><?php esc_html_e( 'Actions', 'bakery-forms' ); ?></th>
+</tr>
+</thead>
+<tbody>
+<?php if ( empty( $entries ) ) : ?>
+<tr><td colspan="<?php echo count( $col_order_table ) + 3; ?>"><?php esc_html_e( 'No entries yet.', 'bakery-forms' ); ?></td></tr>
+<?php else : ?>
+<?php foreach ( $entries as $entry ) : ?>
+<?php
+		$data = self::get_entry_data( $entry->ID );
+		$date = get_post_meta( $entry->ID, '_cfb_date', true );
+		$is_read = self::is_entry_read( $entry->ID );
+		$delete_url = add_query_arg( array(
+				'page' => 'cfb-entries',
+				'form_id' => $form_id,
+				'action' => 'delete_entry',
+				'entry_id' => $entry->ID,
+				'_wpnonce' => wp_create_nonce( 'cfb_delete_entry_' . $entry->ID ),
+			), admin_url( 'admin.php' ) );
+		$toggle_url = add_query_arg( array(
+				'page' => 'cfb-entries',
+				'form_id' => $form_id,
+				'action' => 'toggle_read',
+				'entry_id' => $entry->ID,
+				'_wpnonce' => wp_create_nonce( 'cfb_toggle_read_' . $entry->ID ),
+			), admin_url( 'admin.php' ) );
+		?>
+<tr class="<?php echo $is_read ? '' : 'cfb-row-unread'; ?>">
+<th class="check-column"><input type="checkbox" name="entry_ids[]" value="<?php echo (int) $entry->ID; ?>"></th>
+<td class="column-date">
+<?php if ( ! $is_read ) : ?><span class="cfb-unread-dot" title="<?php esc_attr_e( 'Unread', 'bakery-forms' ); ?>"></span><?php endif; ?>
+<?php echo esc_html( $date ? $date : get_the_date( '', $entry ) ); ?>
+</td>
+<?php foreach ( $col_order_table as $id ) : ?>
+<?php
+		$raw = isset( $data[ $id ] ) ? $data[ $id ] : '';
+		$type = isset( $field_types[ $id ] ) ? $field_types[ $id ] : '';
+		echo '<td>' . self::format_entry_value_for_display( $raw, $type ) . '</td>';
+		?>
+<?php endforeach; ?>
+<td class="column-actions">
+<a href="#" class="cfb-view-entry" data-entry-id="<?php echo (int) $entry->ID; ?>"><?php esc_html_e( 'View', 'bakery-forms' ); ?></a>
+<span class="cfb-actions-sep">|</span>
+<a href="<?php echo esc_url( $toggle_url ); ?>" class="cfb-toggle-read"><?php echo $is_read ? esc_html__( 'Mark unread', 'bakery-forms' ) : esc_html__( 'Mark read', 'bakery-forms' ); ?></a>
 										<span class="cfb-actions-sep">|</span>
-									<?php endif; ?>
-									<a href="<?php echo esc_url( $delete_url ); ?>" class="cfb-delete-entry" onclick="return confirm('<?php echo esc_js( __( 'Delete this entry?', 'bakery-forms' ) ); ?>');"><?php esc_html_e( 'Delete', 'bakery-forms' ); ?></a>
-								</td>
-							</tr>
-						<?php endforeach; ?>
-					<?php endif; ?>
-				</tbody>
-			</table>
+<a href="<?php echo esc_url( $delete_url ); ?>" class="cfb-delete-entry" onclick="return confirm('<?php echo esc_js( __( 'Delete this entry?', 'bakery-forms' ) ); ?>');"><?php esc_html_e( 'Delete', 'bakery-forms' ); ?></a>
+</td>
+</tr>
+<?php endforeach; ?>
+<?php endif; ?>
+</tbody>
+</table>
+<div class="tablenav bottom">
+<div class="tablenav-pages">
+<?php
+		echo paginate_links( array(
+				'base' => add_query_arg( 'paged', '%#%', $base_url ),
+				'format' => '',
+				'current' => $paged,
+				'total' => max( 1, (int) ceil( $query->found_posts / $per_page ) ),
+				'prev_text' => __( '&laquo; Previous', 'bakery-forms' ),
+				'next_text' => __( 'Next &raquo;', 'bakery-forms' ),
+			) );
+		?>
+</div>
+</div>
+</form>
+
 			<div id="cfb-entry-modal" class="cfb-modal" role="dialog" aria-hidden="true" style="display:none;">
 				<div class="cfb-modal-overlay"></div>
 				<div class="cfb-modal-content">
@@ -500,6 +726,126 @@ class CFB_Entries {
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Handle bulk-delete form submission from the entries list (checkbox selection).
+	 */
+	public function handle_bulk_delete_entries() {
+		if ( ! isset( $_POST['action'] ) || $_POST['action'] !== 'cfb_bulk_delete_entries' ) {
+			return;
+		}
+		if ( ! isset( $_POST['form_id'] ) ) {
+			return;
+		}
+		$form_id = (int) $_POST['form_id'];
+		check_admin_referer( 'cfb_bulk_delete_entries_' . $form_id );
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return;
+		}
+		$bulk_action = isset( $_POST['bulk_action'] ) ? sanitize_text_field( wp_unslash( $_POST['bulk_action'] ) ) : '';
+		$entry_ids = isset( $_POST['entry_ids'] ) && is_array( $_POST['entry_ids'] ) ? array_map( 'intval', $_POST['entry_ids'] ) : array();
+		$deleted = 0;
+		if ( $bulk_action === 'delete' && ! empty( $entry_ids ) ) {
+			foreach ( $entry_ids as $entry_id ) {
+				$entry = get_post( $entry_id );
+				if ( $entry && $entry->post_type === self::POST_TYPE && current_user_can( 'delete_post', $entry_id ) ) {
+					if ( wp_delete_post( $entry_id, true ) ) {
+						$deleted++;
+					}
+				}
+			}
+		}
+		$redirect = add_query_arg( array( 'page' => 'cfb-entries', 'form_id' => $form_id, 'deleted' => $deleted ), admin_url( 'admin.php' ) );
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/**
+	 * Toggle an entry's read/unread status from the entries list row action.
+	 */
+	public function handle_toggle_read() {
+		if ( ! isset( $_GET['page'] ) || $_GET['page'] !== 'cfb-entries' || ! isset( $_GET['action'] ) || $_GET['action'] !== 'toggle_read' ) {
+			return;
+		}
+		$entry_id = isset( $_GET['entry_id'] ) ? (int) $_GET['entry_id'] : 0;
+		$form_id = isset( $_GET['form_id'] ) ? (int) $_GET['form_id'] : 0;
+		if ( $entry_id <= 0 || $form_id <= 0 ) {
+			return;
+		}
+		if ( ! isset( $_GET['_wpnonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'cfb_toggle_read_' . $entry_id ) ) {
+			return;
+		}
+		if ( ! current_user_can( 'edit_post', $entry_id ) ) {
+			return;
+		}
+		$entry = get_post( $entry_id );
+		if ( ! $entry || $entry->post_type !== self::POST_TYPE ) {
+			return;
+		}
+		update_post_meta( $entry_id, '_cfb_read', self::is_entry_read( $entry_id ) ? '0' : '1' );
+		$redirect = add_query_arg( array( 'page' => 'cfb-entries', 'form_id' => $form_id ), admin_url( 'admin.php' ) );
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/**
+	 * Stream all entries for a form as a CSV download.
+	 */
+	public function handle_export_entries() {
+		$form_id = isset( $_GET['form_id'] ) ? (int) $_GET['form_id'] : 0;
+		if ( $form_id <= 0 ) {
+			wp_die( esc_html__( 'Invalid form.', 'bakery-forms' ) );
+		}
+		check_admin_referer( 'cfb_export_entries_' . $form_id );
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			wp_die( esc_html__( 'Permission denied.', 'bakery-forms' ) );
+		}
+		$form = get_post( $form_id );
+		if ( ! $form || $form->post_type !== CFB_Form_Post_Type::POST_TYPE ) {
+			wp_die( esc_html__( 'Form not found.', 'bakery-forms' ) );
+		}
+
+		$fields = CFB_Form_Post_Type::get_form_fields( $form_id );
+		$flat = CFB_Form_Post_Type::get_flattened_fields( $fields );
+		$labels = array();
+		$col_order = array();
+		foreach ( $flat as $f ) {
+			$id = isset( $f['id'] ) ? $f['id'] : '';
+			if ( $id !== '' ) {
+				$labels[ $id ] = self::get_field_display_label( $f, $id );
+				$col_order[] = $id;
+			}
+		}
+
+		$entries = self::get_entries_for_form( $form_id, 0 );
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename=' . sanitize_file_name( $form->post_title . '-entries-' . gmdate( 'Y-m-d' ) . '.csv' ) );
+
+		$out = fopen( 'php://output', 'w' );
+		fputs( $out, "\xEF\xBB\xBF" ); // UTF-8 BOM so Excel opens accented characters correctly.
+
+		$header = array( 'Date' );
+		foreach ( $col_order as $id ) {
+			$header[] = $labels[ $id ];
+		}
+		fputcsv( $out, $header );
+
+		foreach ( $entries as $entry ) {
+			$data = self::get_entry_data( $entry->ID );
+			$date = get_post_meta( $entry->ID, '_cfb_date', true );
+			$row = array( $date ? $date : get_the_date( '', $entry ) );
+			foreach ( $col_order as $id ) {
+				$val = isset( $data[ $id ] ) ? $data[ $id ] : '';
+				$row[] = is_array( $val ) ? implode( ', ', $val ) : (string) $val;
+			}
+			fputcsv( $out, $row );
+		}
+
+		fclose( $out );
+		exit;
 	}
 
 	/**

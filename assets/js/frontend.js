@@ -845,7 +845,7 @@
 				}
 				return;
 			}
-			if (type === 'hidden' || type === 'submit' || type === 'button') return;
+if (type === 'submit' || type === 'button') return;
 			// text, email, number, textarea, select, etc.
 			var val = $el.val();
 			if (val === null || val === undefined) return;

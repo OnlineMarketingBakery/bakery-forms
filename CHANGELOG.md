@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1] - 2026-12-31
+
+### Fixed
+- Hidden fields (such as a "Page" field) are sent along with the form again
+- Restored from OMB Forms 1.0.0: branded admin mail, optional confirmation mail to the sender, entries search, unread status, pagination, bulk delete and CSV export
+- Activating Bakery Forms while OMB Forms is active switches OMB Forms off instead of failing
+
 ## [2.1.0] - 2026-12-25
 
 ### Added

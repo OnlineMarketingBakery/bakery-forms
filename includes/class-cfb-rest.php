@@ -240,7 +240,11 @@ class CFB_REST {
 		$context_post_id = isset( $params['cfb_post_id'] ) ? (int) $params['cfb_post_id'] : 0;
 
 		$frontend = CFB_Frontend::instance();
-		$result = $frontend->process_form_submission( $id, $raw, $visible, array(), $context_post_id );
+		$meta = array();
+		if ( isset( $params['cfb_lang'] ) ) {
+			$meta['lang'] = sanitize_text_field( $params['cfb_lang'] );
+		}
+		$result = $frontend->process_form_submission( $id, $raw, $visible, array(), $context_post_id, $meta );
 
 		if ( is_wp_error( $result ) ) {
 			$code = $result->get_error_code();
